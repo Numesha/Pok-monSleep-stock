@@ -14,6 +14,27 @@ document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)ret
 document.addEventListener('change',e=>{let d=e.target.dataset,v=num(e.target.value);if(e.target.id==='sort'){sort=e.target.value;render()}else if(e.target.id==='capacity'){state.capacity=v;save();render()}else if(d.recipeInput){if(v)state.selected[d.recipeInput]=v;else delete state.selected[d.recipeInput];changed()}else if(d.ownedInput){state.owned[d.ownedInput]=v;save();render()}else if(d.target){let i=d.target;if(Object.hasOwn(state.extra,i)&&!calc()[i].n)state.extra[i]=v;else state.manual[i]=v;save();render()}});render();
 async function exportImage(){
  const data=calc(), ids=Object.keys(data); if(!ids.length)return;
+ const selected=Object.entries(state.selected).map(([id,count])=>({recipe:recipes[id],count})).filter(x=>x.recipe);
+ const images=await Promise.all(ids.map(i=>new Promise(resolve=>{let image=new Image();image.onload=()=>resolve(image);image.onerror=()=>resolve(null);image.src=`images/${i}.jpg`})));
+ const canvas=document.createElement('canvas'), width=960, cols=3, margin=28, gap=12, cardWidth=(width-margin*2-gap*(cols-1))/cols, cardHeight=132;
+ canvas.width=width;canvas.height=160+Math.max(selected.length,1)*39+70+Math.ceil(ids.length/cols)*(cardHeight+gap)+48;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#f2f5f7';ctx.fillRect(0,0,width,canvas.height);ctx.fillStyle='#283c58';ctx.fillRect(0,0,width,100);ctx.fillStyle='#fff';ctx.font='bold 33px sans-serif';ctx.fillText('食材ストックノート',margin,64);
+ let y=145;ctx.fillStyle='#33495e';ctx.font='bold 24px sans-serif';ctx.fillText('選んだ料理',margin,y);y+=36;ctx.font='21px sans-serif';
+ if(!selected.length){ctx.fillStyle='#788996';ctx.fillText('料理の選択なし',margin,y);y+=39}else selected.forEach(({recipe:r,count})=>{const unit=Object.values(r.ingredients).reduce((a,b)=>a+b,0);ctx.fillStyle='#455c70';ctx.fillText(`${cats[r.category]}　${r.name}`,margin,y,620);ctx.textAlign='right';ctx.fillText(`${unit}個／食 × ${count}食`,width-margin,y);ctx.textAlign='left';y+=39});
+ const used=ids.reduce((a,i)=>a+Math.max(data[i].target,data[i].owned),0), space=num(state.capacity)-used;
+ ctx.fillStyle='#dfeee9';ctx.fillRect(margin,y+3,width-margin*2,54);ctx.fillStyle=space<0&&state.capacity?'#a34f33':'#255f57';ctx.font='bold 23px sans-serif';ctx.fillText(state.capacity?(space<0?`残り枠　${-space}個オーバー`:`残り枠　${space}個`):'残り枠　バッグ容量未設定',margin+16,y+39);y+=78;
+ ids.forEach((id,index)=>{const x=margin+(index%cols)*(cardWidth+gap),top=y+Math.floor(index/cols)*(cardHeight+gap);ctx.fillStyle='#fff';ctx.fillRect(x,top,cardWidth,cardHeight);if(images[index])ctx.drawImage(images[index],x+8,top+12,72,72);ctx.fillStyle='#34495d';ctx.font='19px sans-serif';ctx.fillText(ing[id].name,x+84,top+42,cardWidth-95);ctx.font='bold 27px sans-serif';ctx.fillText(`目標 ${data[id].target}個`,x+84,top+79,cardWidth-95);});
+ const dataUrl=canvas.toDataURL('image/png');const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));const file=blob?new File([blob],'食材備蓄リスト.png',{type:'image/png'}):null;
+ const dialog=document.createElement('div');dialog.id='image-dialog';dialog.className='image-overlay';dialog.innerHTML=`<div class="image-sheet"><div class="row between"><strong>備蓄リストの画像</strong><button class="btn" id="close-image">閉じる</button></div><p class="muted">スマホでは「共有・保存」から保存できます。うまくいかない場合は画像を長押ししてください。</p><img alt="備蓄リスト全体の画像"><button class="primary download" id="share-image">共有・保存</button><p class="muted" id="image-message" aria-live="polite"></p></div>`;
+ dialog.querySelector('img').src=dataUrl;document.body.append(dialog);
+ setupImageShare(dialog,file,dataUrl);
+ const detail=document.createElement('button');detail.className='btn download';detail.textContent='詳しい画像に切り替え';dialog.querySelector('.image-sheet').append(detail);detail.onclick=()=>{dialog.remove();exportDetailedImage()};
+}
+function setupImageShare(dialog,file,dataUrl){
+ dialog.querySelector('#share-image').addEventListener('click',async()=>{const message=dialog.querySelector('#image-message');try{if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'食材備蓄リスト'});message.textContent='共有メニューから写真やファイルに保存できます。'}else{const a=document.createElement('a');a.href=dataUrl;a.download='食材備蓄リスト.png';a.click();message.textContent='保存できない場合は、上の画像を長押しして保存してください。'}}catch(error){if(error.name!=='AbortError')message.textContent='上の画像を長押しし、画像を保存してください。'}});
+}
+async function exportDetailedImage(){
+ const data=calc(), ids=Object.keys(data); if(!ids.length)return;
  const images=await Promise.all(ids.map(i=>new Promise(resolve=>{let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=`images/${i}.jpg`})));
  const blocks=ids.map(i=>({id:i,lines:breakdown(i)}));
  const rowHeights=blocks.map(b=>112+b.lines.length*34); const canvas=document.createElement('canvas');canvas.width=960;canvas.height=210+rowHeights.reduce((a,b)=>a+b,0)+55;
@@ -23,6 +44,8 @@ async function exportImage(){
  let y=195;
  blocks.forEach((block,index)=>{const {id,lines}=block,x=data[id],h=rowHeights[index];ctx.fillStyle='#fff';ctx.fillRect(24,y,912,h-10);if(images[index])ctx.drawImage(images[index],40,y+12,68,68);ctx.fillStyle='#24364d';ctx.font='bold 25px sans-serif';ctx.fillText(ing[id].name,120,y+43);ctx.font='22px sans-serif';ctx.fillStyle='#596c7c';ctx.fillText(`目標 ${x.target}　所持 ${x.owned}`,120,y+78);ctx.textAlign='right';ctx.font='bold 25px sans-serif';ctx.fillStyle=x.owned>=x.target?'#438477':'#c7673e';ctx.fillText(x.owned>=x.target?'達成':`あと ${x.target-x.owned}個`,910,y+67);ctx.textAlign='left';ctx.font='19px sans-serif';ctx.fillStyle='#657589';lines.forEach((line,k)=>{let text=`${line.category}・${line.name}　${line.unit}個 × ${line.count}食`;ctx.fillText(text,120,y+111+k*34,790)});y+=h});
  ctx.fillStyle='#788996';ctx.font='18px sans-serif';ctx.fillText('備蓄目標と所持数は作成時点の内容です',40,canvas.height-22);
- let dataUrl=canvas.toDataURL('image/png');let dialog=document.createElement('div');dialog.id='image-dialog';dialog.className='image-overlay';dialog.innerHTML=`<div class="image-sheet"><div class="row between"><strong>備蓄リストの画像</strong><button class="btn" id="close-image">閉じる</button></div><p class="muted">画像を長押しして保存することもできます。</p><img alt="備蓄リスト全体の画像"><a class="primary download" download="食材備蓄リスト.png">画像を保存</a></div>`;dialog.querySelector('img').src=dataUrl;dialog.querySelector('a').href=dataUrl;document.body.append(dialog);
+ const dataUrl=canvas.toDataURL('image/png');const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));const file=blob?new File([blob],'食材備蓄リスト.png',{type:'image/png'}):null;
+ const dialog=document.createElement('div');dialog.id='image-dialog';dialog.className='image-overlay';dialog.innerHTML=`<div class="image-sheet"><div class="row between"><strong>詳しい備蓄リスト</strong><button class="btn" id="close-image">閉じる</button></div><p class="muted">スマホでは「共有・保存」から保存できます。うまくいかない場合は画像を長押ししてください。</p><img alt="詳しい備蓄リスト全体の画像"><button class="primary download" id="share-image">共有・保存</button><button class="btn download" id="compact-image">簡易表に切り替え</button><p class="muted" id="image-message" aria-live="polite"></p></div>`;
+ dialog.querySelector('img').src=dataUrl;document.body.append(dialog); setupImageShare(dialog,file,dataUrl);
+ dialog.querySelector('#compact-image').onclick=()=>{dialog.remove();exportImage()};
 }
-
