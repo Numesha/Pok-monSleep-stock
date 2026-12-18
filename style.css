@@ -18,3 +18,5 @@
 .ocr-zero button{display:block;width:100%;margin:6px 0;text-align:center}.ocr-zero #ocr-replace{white-space:normal}
 
 .ocr-manual{margin-top:14px;padding:12px;background:#f2f5f7;border-radius:10px}.ocr-manual p{margin:0 0 8px}.ocr-manual select{min-width:0}
+
+.ocr-count{margin:12px 0;padding:10px 12px;border-radius:10px;background:#e5f1ed;color:#255f57;font-size:15px}.ocr-count strong{font-size:20px}.ocr-count span{font-size:13px}
